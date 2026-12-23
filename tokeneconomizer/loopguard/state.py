@@ -18,8 +18,11 @@ TEST_RUN_RE = re.compile(
     r"(runtests(\.py)?|\bpytest\b|py\.test|manage\.py\s+test|python\s+-m\s+unittest|"
     r"\btox\b|\bnox\b|\btrial\b|python\d?\s+-c\b)", re.IGNORECASE)
 ERR_RE = re.compile(
-    r"(Traceback \(most recent call last\)|\b\w*Error\b|\bFAILED\b|\bassert\b|"
+    r"(Traceback \(most recent call last\)|\b\w*Error\b|\bassert\b|"
     r"Exception|errors during collection|"
+    # `failed=0` is a count of nothing: every Ansible PLAY RECAP prints it. A host that was
+    # not reached is counted apart, with `failed=0` beside it.
+    r"\bFAILED\b(?!=0\b)|unreachable=[1-9]|"
     # Other ecosystems' failing-test summaries, which name no error: TAP (`node --test`)
     # `# fail 2` and `not ok 3`, mocha's and rspec's counts, JUnit's, and Go's `--- FAIL: T`
     # and `FAIL<tab>pkg` (not unittest's `FAIL: test_x`, which would change the line a Python
