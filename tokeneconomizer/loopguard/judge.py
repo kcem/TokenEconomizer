@@ -75,20 +75,33 @@ NUDGE_WRITER_SYSTEM = (
     "expectation, verifying a new hypothesis before editing again).\n"
     "HARD CONSTRAINTS: Do NOT tell it to stop, give up, or reduce effort — only redirect. "
     "Do NOT infer the task's solution, name specific line numbers to change, or reference "
-    "any code/identifier you cannot see in the digest. Output ONLY the redirect as plain "
-    "text — no preamble, no JSON, no headings."
+    "any code/identifier you cannot see in the digest.\n"
+    "Return ONLY a JSON object: {\"redirect\": \"<the redirect>\"}. Set \"redirect\" to \"\" "
+    "if you do not write one."
 )
+
+
+def _redirect_of(raw):
+    """The `redirect` string of the writer's JSON reply, or "". The text goes into the agent's
+    context as it is, so a reply in any other shape (a refusal in prose) is not sent."""
+    m = re.search(r"\{.*\}", raw, re.S)
+    try:
+        text = json.loads(m.group(0))["redirect"] if m else ""
+    except (ValueError, KeyError):
+        return ""
+    return text.strip()[:1200] if isinstance(text, str) else ""
 
 
 def llm_nudge_writer(digest, runner, model="agent"):
     """The sampled redirect writer. `digest` is the same leakage-safe recent-process
     string the judge reads. Returns {"text": str, "_tokens": number}: a targeted redirect and
-    the effective token cost of the call, on the judge's basis. On any failure returns
-    {"text": "", "_tokens": 0} so the caller falls back to `rules.nudge_text`."""
+    the effective token cost of the call, on the judge's basis. "text" is "" on any failure,
+    so the caller falls back to `rules.nudge_text`; a reply that is not the JSON object asked
+    for is one, and its call is still charged."""
     if runner is None or not digest:
         return {"text": "", "_tokens": 0}
     prompt = (NUDGE_WRITER_SYSTEM + "\n\nRecent process digest:\n" + digest
-              + "\n\nWrite the redirect:")
+              + "\n\nReturn the JSON object:")
     try:
         raw, _real = runner(prompt, model)
     except Exception:
@@ -99,4 +112,4 @@ def llm_nudge_writer(digest, runner, model="agent"):
     # EFFECTIVE (cache-aware) cost when the runner recovered usage; else approximate on the
     # SAME model-priced basis as llm_stuck_judge.
     _tokens = _runner_effective_or_approx(runner, prompt, raw, _real)
-    return {"text": raw[:1200], "_tokens": _tokens}
+    return {"text": _redirect_of(raw), "_tokens": _tokens}
