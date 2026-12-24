@@ -24,10 +24,21 @@ def _runner(reply):
 @pytest.mark.parametrize("reply", [
     json.dumps({"redirect": REDIRECT}),
     "```json\n" + json.dumps({"redirect": f"  {REDIRECT}\n"}) + "\n```",
+    "Here is the redirect:\n" + json.dumps({"redirect": REDIRECT}) + "\nI hope it helps.",
+    "Given the ${S} paths: " + json.dumps({"redirect": REDIRECT}),
+    "The shape {} you asked for: " + json.dumps({"redirect": REDIRECT}),
+    json.dumps({"redirect": REDIRECT}) + "\nNote: I left ${VAR} out.",
+    json.dumps({"redirect": REDIRECT}) + "\n" + json.dumps({"redirect": REDIRECT}),
 ])
 def test_a_structured_reply_is_the_redirect(reply):
     out = loop_judge.llm_nudge_writer("turns=30", _runner(reply))
     assert out["text"] == REDIRECT and out["_tokens"] > 0
+
+
+def test_a_raw_newline_inside_the_string_is_kept():
+    reply = '{"redirect": "Stop re-running it.\nRead the test."}'
+    out = loop_judge.llm_nudge_writer("turns=30", _runner(reply))
+    assert out["text"] == "Stop re-running it.\nRead the test."
 
 
 @pytest.mark.parametrize("reply", [
@@ -40,6 +51,9 @@ def test_a_structured_reply_is_the_redirect(reply):
     json.dumps({"redirect": "   "}),
     json.dumps({"redirect": None}),
     json.dumps({"redirect": {"text": REDIRECT}}),
+    json.dumps({"result": {"redirect": REDIRECT}}),
+    'I will not return {"redirect": "<the redirect>"}.',
+    'I will not return {"redirect": "..."}.',
 ])
 def test_any_other_reply_gives_no_text_and_is_still_charged(reply):
     out = loop_judge.llm_nudge_writer("turns=30", _runner(reply))

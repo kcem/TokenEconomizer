@@ -27,6 +27,13 @@ STUCK_JUDGE_SYSTEM = (
 )
 
 
+def _redirect_text(value):
+    """`value` as a redirect fit for the agent's context, or "". It has to be a string, and not
+    the placeholder of the requested shape, which is all a refusal quoting that shape carries."""
+    text = value.strip() if isinstance(value, str) else ""
+    return "" if re.fullmatch(r"<[^<>]*>|[.\u2026]+", text) else text[:1200]
+
+
 def llm_stuck_judge(digest, runner, model="agent"):
     """The sampled stuck judge. `digest` is a leakage-safe recent-process string
     (`SpiralState.recent_digest()`). Returns a verdict dict
@@ -76,20 +83,28 @@ NUDGE_WRITER_SYSTEM = (
     "HARD CONSTRAINTS: Do NOT tell it to stop, give up, or reduce effort — only redirect. "
     "Do NOT infer the task's solution, name specific line numbers to change, or reference "
     "any code/identifier you cannot see in the digest.\n"
-    "Return ONLY a JSON object: {\"redirect\": \"<the redirect>\"}. Set \"redirect\" to \"\" "
-    "if you do not write one."
+    "Return ONLY a JSON object: {\"redirect\": \"<the redirect>\"}. Inside it, speak to the agent "
+    "as \"you\" and do not mention the digest, which the agent does not see. Set \"redirect\" "
+    "to \"\" if you do not write one."
 )
 
 
 def _redirect_of(raw):
-    """The `redirect` string of the writer's JSON reply, or "". The text goes into the agent's
-    context as it is, so a reply in any other shape (a refusal in prose) is not sent."""
-    m = re.search(r"\{.*\}", raw, re.S)
-    try:
-        text = json.loads(m.group(0))["redirect"] if m else ""
-    except (ValueError, KeyError):
-        return ""
-    return text.strip()[:1200] if isinstance(text, str) else ""
+    """The redirect in the writer's JSON reply, or "". The text goes into the agent's context
+    as it is, so a reply in any other shape (a refusal in prose) is not sent. The object may
+    have prose around it, braces included, and raw newlines inside its string."""
+    decoder = json.JSONDecoder(strict=False)
+    at = raw.find("{")
+    while at >= 0:
+        try:
+            obj, end = decoder.raw_decode(raw, at)
+        except ValueError:
+            end = at + 1
+        else:
+            if "redirect" in obj:
+                return _redirect_text(obj["redirect"])
+        at = raw.find("{", end)
+    return ""
 
 
 def llm_nudge_writer(digest, runner, model="agent"):
